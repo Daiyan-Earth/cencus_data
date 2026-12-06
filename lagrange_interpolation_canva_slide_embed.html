@@ -1,0 +1,2085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lagrange Interpolation — Bangladesh Census</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & THEME SYSTEM
+       ========================================================================== */
+    :root {
+      --bg-stage: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-surface-alt: #f1f5f9;
+      --bg-glass: rgba(255, 255, 255, 0.88);
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+      --accent-text: #ffffff;
+      --curve-main: #1d4ed8;
+      --grid-line: rgba(148, 163, 184, 0.22);
+      --axis-line: #94a3b8;
+      --crosshair: #dc2626;
+      --crosshair-soft: rgba(220, 38, 38, 0.14);
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.10);
+      --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.16);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg-stage: #0b1120;
+      --bg-surface: #111827;
+      --bg-surface-alt: #1e293b;
+      --bg-glass: rgba(17, 24, 39, 0.88);
+      --border: #1f2937;
+      --border-strong: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.18);
+      --curve-main: #60a5fa;
+      --grid-line: rgba(148, 163, 184, 0.14);
+      --axis-line: #475569;
+      --crosshair: #f87171;
+      --crosshair-soft: rgba(248, 113, 113, 0.18);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    [data-theme="transparent"] {
+      --bg-stage: transparent;
+      --bg-surface: rgba(255, 255, 255, 0.72);
+      --bg-surface-alt: rgba(241, 245, 249, 0.78);
+      --bg-glass: rgba(255, 255, 255, 0.85);
+      --border: rgba(148, 163, 184, 0.35);
+      --border-strong: rgba(100, 116, 139, 0.45);
+    }
+
+    /* ==========================================================================
+       ZERO-CHROME SLIDE-FIRST BASE
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--bg-stage);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-stage);
+      overflow: hidden;
+      position: relative;
+    }
+
+    #stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-stage);
+      position: relative;
+      overflow: hidden;
+      transition: width 0.2s ease, height 0.2s ease;
+    }
+
+    #stage.framed {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+    }
+
+    /* ==========================================================================
+       MAIN WORKSPACE (PRIMARY CHART + SPLITTER + TERMS COLUMN)
+       ========================================================================== */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: row;
+      padding: 12px 12px 8px 12px;
+      gap: 0;
+      position: relative;
+    }
+
+    /* Left Panel: Primary P(x) Chart */
+    #main-panel {
+      flex: 0 0 62%;
+      min-width: 280px;
+      height: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Prediction Callout Badge */
+    .prediction-badge {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      z-index: 10;
+      background: var(--bg-glass);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      box-shadow: var(--shadow-md);
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .prediction-badge .badge-eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .prediction-badge .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--crosshair);
+      box-shadow: 0 0 0 3px var(--crosshair-soft);
+    }
+
+    .prediction-badge .badge-value {
+      font-size: clamp(20px, 2.4vw, 28px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .prediction-badge .badge-sub {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      min-height: 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hover Tooltip on Primary Chart */
+    #main-tooltip {
+      position: absolute;
+      z-index: 20;
+      pointer-events: none;
+      background: var(--text-primary);
+      color: var(--bg-surface);
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      line-height: 1.35;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      transform: translate(-50%, -115%);
+      transition: opacity 0.1s ease;
+      white-space: nowrap;
+    }
+
+    #main-tooltip.visible {
+      opacity: 1;
+    }
+
+    #main-tooltip .tt-year {
+      font-weight: 600;
+      opacity: 0.8;
+      font-size: 11px;
+    }
+
+    #main-tooltip .tt-val {
+      font-weight: 700;
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+
+    /* Drag-to-Resize Splitter */
+    #splitter {
+      flex: 0 0 14px;
+      cursor: col-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      touch-action: none;
+    }
+
+    #splitter::after {
+      content: '';
+      width: 4px;
+      height: 44px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      transition: background 0.15s ease, height 0.15s ease;
+    }
+
+    #splitter:hover::after,
+    #splitter.dragging::after {
+      background: var(--accent);
+      height: 64px;
+    }
+
+    /* Right Panel: Separate Lagrange Term Mini-Charts */
+    #terms-panel {
+      flex: 1;
+      min-width: 240px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .terms-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+
+    /* Segmented Toggle for Basis vs Weighted */
+    .segmented-control {
+      display: inline-flex;
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+      width: 100%;
+    }
+
+    .segmented-control button {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .segmented-control button.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
+    #terms-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr;
+      grid-auto-rows: 1fr;
+      gap: 8px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    /* Custom subtle scrollbar only if >5 terms */
+    #terms-grid::-webkit-scrollbar {
+      width: 5px;
+    }
+    #terms-grid::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 999px;
+    }
+
+    .term-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .term-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 3px;
+      flex-shrink: 0;
+    }
+
+    .term-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .term-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .term-eval {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      background: var(--bg-surface-alt);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .term-canvas-box {
+      flex: 1;
+      min-height: 44px;
+      position: relative;
+      width: 100%;
+    }
+
+    .term-formula {
+      margin-top: 3px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       BOTTOM TARGET YEAR SCRUBBER BAR
+       ========================================================================== */
+    #bottom-bar {
+      flex-shrink: 0;
+      padding: 8px 16px 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .scrubber-card {
+      width: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .scrubber-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .scrubber-slider-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .scrubber-bound {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"]#target-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: var(--bg-surface-alt);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]#target-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--crosshair);
+      border: 3px solid var(--bg-surface);
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]#target-slider::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.15);
+    }
+
+    input[type="range"]#target-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--crosshair);
+      border: 3px solid var(--bg-surface);
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25);
+      cursor: grab;
+    }
+
+    .target-input-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .step-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease;
+    }
+
+    .step-btn:hover {
+      background: var(--border);
+    }
+
+    #target-input {
+      width: 78px;
+      height: 28px;
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+
+    #target-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    /* ==========================================================================
+       FLOATING SETTINGS BUTTON & COLLAPSIBLE DRAWER
+       ========================================================================== */
+    #drawer-toggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 60;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-glass);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: var(--text-primary);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow-md);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    #drawer-toggle:hover {
+      transform: scale(1.05);
+      background: var(--bg-surface);
+    }
+
+    #drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(2px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    #drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(390px, 92vw);
+      z-index: 80;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+      transform: translateX(100%);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .drawer-header h2 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      cursor: pointer;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .drawer-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+    }
+
+    /* Theme Grid */
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .preset-btn {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .custom-color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .custom-color-row input[type="color"] {
+      width: 36px;
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      padding: 2px;
+    }
+
+    .text-input {
+      width: 100%;
+      height: 32px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent);
+    }
+
+    /* Data Table */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .data-table th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 0 4px 6px 4px;
+    }
+
+    .data-table td {
+      padding: 4px;
+    }
+
+    .data-table tr.duplicate-row input {
+      border-color: #ef4444;
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    .del-row-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .del-row-btn:hover {
+      background: rgba(239, 68, 68, 0.12);
+      color: #ef4444;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-btn {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface-alt);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .action-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .action-btn:hover {
+      opacity: 0.92;
+    }
+
+    /* Validation Banner */
+    #validation-banner {
+      display: none;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #dc2626;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    #validation-banner.visible {
+      display: block;
+    }
+
+    /* Grid Inputs for Axis & Stage Size */
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-group label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    /* Responsive fallback for narrow embeds */
+    @media (max-width: 760px) {
+      .workspace {
+        flex-direction: column;
+        padding: 8px;
+      }
+      #main-panel {
+        flex: 0 0 54% !important;
+        min-width: 0;
+        width: 100%;
+      }
+      #splitter {
+        display: none;
+      }
+      #terms-panel {
+        margin-top: 8px;
+        min-width: 0;
+        width: 100%;
+      }
+      #terms-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .scrubber-card {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <div id="stage">
+      <!-- Main Presentation Workspace -->
+      <div class="workspace" id="workspace">
+        <!-- Left: Primary Combined P(x) Graph -->
+        <section id="main-panel" aria-label="Combined Lagrange Interpolation Graph">
+          <div class="prediction-badge" id="prediction-badge">
+            <div class="badge-eyebrow">
+              <span class="live-dot"></span>
+              <span id="badge-title">Predicted Population · Year 2001</span>
+            </div>
+            <div class="badge-value" id="badge-value">125,383,453</div>
+            <div class="badge-sub" id="badge-sub">P(2001) = Σ yᵢ·Lᵢ(2001) · Degree 3</div>
+          </div>
+
+          <div class="canvas-wrap" id="main-canvas-wrap">
+            <canvas id="main-canvas"></canvas>
+            <div id="main-tooltip">
+              <div class="tt-year" id="tt-year">Year 2001</div>
+              <div class="tt-val" id="tt-val">125,383,453</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Interactive Drag-to-Resize Splitter -->
+        <div id="splitter" role="separator" aria-orientation="vertical" title="Drag to resize panels"></div>
+
+        <!-- Right: Individual Lagrange Term Mini-Charts -->
+        <section id="terms-panel" aria-label="Individual Lagrange Term Graphs">
+          <div class="terms-header">
+            <div class="segmented-control" role="tablist">
+              <button id="btn-mode-basis" class="active" role="tab" aria-selected="true">Basis Lᵢ(x)</button>
+              <button id="btn-mode-weighted" role="tab" aria-selected="false">Weighted yᵢ·Lᵢ(x)</button>
+            </div>
+          </div>
+          <div id="terms-grid"></div>
+        </section>
+      </div>
+
+      <!-- Bottom Live Target Year Scrubber -->
+      <div id="bottom-bar">
+        <div class="scrubber-card">
+          <div class="scrubber-label">
+            <span>Target Year (x)</span>
+          </div>
+          <div class="scrubber-slider-wrap">
+            <span class="scrubber-bound" id="slider-min-label">1978</span>
+            <input type="range" id="target-slider" min="1978" max="2025" step="0.5" value="2001" aria-label="Target Year Slider" />
+            <span class="scrubber-bound" id="slider-max-label">2025</span>
+          </div>
+          <div class="target-input-group">
+            <button class="step-btn" id="step-down" title="Decrease year by 1">−</button>
+            <input type="number" id="target-input" value="2001" step="1" aria-label="Target Year Input" />
+            <button class="step-btn" id="step-up" title="Increase year by 1">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Floating Controls Toggle Button -->
+  <button id="drawer-toggle" title="Open Slide & Data Controls" aria-label="Open Controls">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="4" y1="21" x2="4" y2="14"></line>
+      <line x1="4" y1="10" x2="4" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="12"></line>
+      <line x1="12" y1="8" x2="12" y2="3"></line>
+      <line x1="20" y1="21" x2="20" y2="16"></line>
+      <line x1="20" y1="12" x2="20" y2="3"></line>
+      <line x1="1" y1="14" x2="7" y2="14"></line>
+      <line x1="9" y1="8" x2="15" y2="8"></line>
+      <line x1="17" y1="16" x2="23" y2="16"></line>
+    </svg>
+  </button>
+
+  <!-- Slide-Out Controls Drawer (Closed by default for clean Presentation Mode) -->
+  <div id="drawer-backdrop"></div>
+  <aside id="drawer" aria-label="Presentation & Data Controls">
+    <div class="drawer-header">
+      <h2>Slide &amp; Data Controls</h2>
+      <button class="close-btn" id="drawer-close" aria-label="Close Controls">×</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- 1. Theme & Background -->
+      <div class="drawer-section">
+        <div class="section-title">Slide Background Theme</div>
+        <div class="theme-grid">
+          <button class="preset-btn active" data-theme-btn="light">Light Slide</button>
+          <button class="preset-btn" data-theme-btn="dark">Dark Slide</button>
+          <button class="preset-btn" data-theme-btn="transparent">Transparent</button>
+          <button class="preset-btn" data-theme-btn="custom">Custom Hex</button>
+        </div>
+        <div class="custom-color-row" id="custom-color-wrap" style="display: none;">
+          <input type="color" id="custom-bg-picker" value="#f8fafc" aria-label="Custom Background Color Picker" />
+          <input type="text" id="custom-bg-hex" class="text-input" value="#f8fafc" placeholder="#f8fafc" aria-label="Custom Background Hex Code" />
+        </div>
+      </div>
+
+      <!-- 2. Editable Census Dataset -->
+      <div class="drawer-section">
+        <div class="section-title">Dataset Points (Year, Population)</div>
+        <div id="validation-banner">Duplicate year values detected! Each x-value must be unique.</div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width: 34%;">Year (xᵢ)</th>
+              <th style="width: 54%;">Population (yᵢ)</th>
+              <th style="width: 12%;"></th>
+            </tr>
+          </thead>
+          <tbody id="data-tbody"></tbody>
+        </table>
+        <div class="btn-row">
+          <button class="action-btn primary" id="btn-add-point">+ Add Point</button>
+          <button class="action-btn" id="btn-reset-data">Reset to Census Data</button>
+        </div>
+      </div>
+
+      <!-- 3. Graph Coordinate Window -->
+      <div class="drawer-section">
+        <div class="section-title">Coordinate Window (Axes)</div>
+        <div class="two-col-grid">
+          <div class="field-group">
+            <label for="axis-xmin">X Min (Year)</label>
+            <input type="number" id="axis-xmin" class="text-input" step="1" />
+          </div>
+          <div class="field-group">
+            <label for="axis-xmax">X Max (Year)</label>
+            <input type="number" id="axis-xmax" class="text-input" step="1" />
+          </div>
+          <div class="field-group">
+            <label for="axis-ymin">Y Min (Pop.)</label>
+            <input type="number" id="axis-ymin" class="text-input" step="1000000" />
+          </div>
+          <div class="field-group">
+            <label for="axis-ymax">Y Max (Pop.)</label>
+            <input type="number" id="axis-ymax" class="text-input" step="1000000" />
+          </div>
+        </div>
+        <button class="action-btn" id="btn-autofit-axes">Auto-Fit Axes</button>
+      </div>
+
+      <!-- 4. Stage Resize & Aspect Presets -->
+      <div class="drawer-section">
+        <div class="section-title">Stage Size &amp; Aspect Presets</div>
+        <div class="theme-grid">
+          <button class="preset-btn active" data-stage-btn="autofit">Auto-Fit Embed</button>
+          <button class="preset-btn" data-stage-btn="16:9">16:9 Slide</button>
+          <button class="preset-btn" data-stage-btn="4:3">4:3 Slide</button>
+          <button class="preset-btn" data-stage-btn="custom">Custom W × H</button>
+        </div>
+        <div class="two-col-grid" id="custom-stage-wrap" style="display: none;">
+          <div class="field-group">
+            <label for="stage-w">Width (px)</label>
+            <input type="number" id="stage-w" class="text-input" value="1280" min="480" max="3840" />
+          </div>
+          <div class="field-group">
+            <label for="stage-h">Height (px)</label>
+            <input type="number" id="stage-h" class="text-input" value="720" min="360" max="2160" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    /**
+     * =========================================================================
+     * LAGRANGE INTERPOLATION ENGINE & CANVA SLIDE PRESENTATION APP
+     * =========================================================================
+     * Numerically stable shifted-coordinate Lagrange interpolation:
+     *   u = x - x_0,  u_i = x_i - x_0
+     *   L_i(x) = Π_{j != i} (u - u_j) / (u_i - u_j)
+     *   P(x)   = Σ_{i=0}^{n-1} y_i * L_i(x)
+     */
+
+    const DEFAULT_CENSUS_DATA = [
+      { x: 1981, y: 87119965 },
+      { x: 1991, y: 106314992 },
+      { x: 2011, y: 144043697 },
+      { x: 2022, y: 165158616 }
+    ];
+
+    // High-contrast, accessible color palette for individual Lagrange terms
+    const TERM_COLORS = [
+      '#2563eb', // Royal Blue
+      '#059669', // Emerald
+      '#d97706', // Amber
+      '#7c3aed', // Violet
+      '#db2777', // Pink
+      '#0891b2', // Cyan
+      '#ea580c', // Orange
+      '#4f46e5'  // Indigo
+    ];
+
+    // Central Application State
+    const state = {
+      points: DEFAULT_CENSUS_DATA.map(p => ({ ...p })),
+      targetX: 2001,
+      termMode: 'basis', // 'basis' | 'weighted'
+      theme: 'light',    // 'light' | 'dark' | 'transparent' | 'custom'
+      customBg: '#f8fafc',
+      axis: {
+        auto: true,
+        xMin: 1978,
+        xMax: 2025,
+        yMin: 75000000,
+        yMax: 180000000
+      },
+      stage: {
+        mode: 'autofit', // 'autofit' | '16:9' | '4:3' | 'custom'
+        width: 1280,
+        height: 720
+      },
+      splitRatio: 0.62,
+      hasDuplicates: false,
+      hover: {
+        active: false,
+        x: null,
+        y: null,
+        px: 0,
+        py: 0
+      }
+    };
+
+    // DOM References
+    const dom = {
+      stage: document.getElementById('stage'),
+      workspace: document.getElementById('workspace'),
+      mainPanel: document.getElementById('main-panel'),
+      splitter: document.getElementById('splitter'),
+      mainCanvas: document.getElementById('main-canvas'),
+      mainCanvasWrap: document.getElementById('main-canvas-wrap'),
+      mainTooltip: document.getElementById('main-tooltip'),
+      ttYear: document.getElementById('tt-year'),
+      ttVal: document.getElementById('tt-val'),
+      badgeTitle: document.getElementById('badge-title'),
+      badgeValue: document.getElementById('badge-value'),
+      badgeSub: document.getElementById('badge-sub'),
+      termsGrid: document.getElementById('terms-grid'),
+      btnModeBasis: document.getElementById('btn-mode-basis'),
+      btnModeWeighted: document.getElementById('btn-mode-weighted'),
+      targetSlider: document.getElementById('target-slider'),
+      targetInput: document.getElementById('target-input'),
+      sliderMinLabel: document.getElementById('slider-min-label'),
+      sliderMaxLabel: document.getElementById('slider-max-label'),
+      stepDown: document.getElementById('step-down'),
+      stepUp: document.getElementById('step-up'),
+      drawerToggle: document.getElementById('drawer-toggle'),
+      drawerClose: document.getElementById('drawer-close'),
+      drawerBackdrop: document.getElementById('drawer-backdrop'),
+      drawer: document.getElementById('drawer'),
+      dataTbody: document.getElementById('data-tbody'),
+      validationBanner: document.getElementById('validation-banner'),
+      btnAddPoint: document.getElementById('btn-add-point'),
+      btnResetData: document.getElementById('btn-reset-data'),
+      axisXMin: document.getElementById('axis-xmin'),
+      axisXMax: document.getElementById('axis-xmax'),
+      axisYMin: document.getElementById('axis-ymin'),
+      axisYMax: document.getElementById('axis-ymax'),
+      btnAutofitAxes: document.getElementById('btn-autofit-axes'),
+      customColorWrap: document.getElementById('custom-color-wrap'),
+      customBgPicker: document.getElementById('custom-bg-picker'),
+      customBgHex: document.getElementById('custom-bg-hex'),
+      customStageWrap: document.getElementById('custom-stage-wrap'),
+      stageW: document.getElementById('stage-w'),
+      stageH: document.getElementById('stage-h')
+    };
+
+    // =========================================================================
+    // MATHEMATICAL ENGINE (SHIFTED COORDINATES FOR NUMERICAL STABILITY)
+    // =========================================================================
+
+    function checkDuplicates(pts) {
+      const seen = new Set();
+      const dupes = new Set();
+      for (const p of pts) {
+        const key = Number(p.x).toFixed(6);
+        if (seen.has(key)) dupes.add(key);
+        seen.add(key);
+      }
+      return dupes;
+    }
+
+    /**
+     * Evaluates the i-th Lagrange basis polynomial L_i(x) using shifted coordinates
+     * u = x - x_0 and u_k = x_k - x_0 to eliminate large-year floating-point cancellation.
+     */
+    function evalBasis(pts, i, x) {
+      const n = pts.length;
+      if (n === 0) return 0;
+      if (n === 1) return 1;
+      const x0 = pts[0].x;
+      const u = x - x0;
+      const ui = pts[i].x - x0;
+      let prod = 1.0;
+      for (let j = 0; j < n; j++) {
+        if (j === i) continue;
+        const uj = pts[j].x - x0;
+        const denom = ui - uj;
+        if (Math.abs(denom) < 1e-12) return NaN;
+        prod *= (u - uj) / denom;
+      }
+      return prod;
+    }
+
+    /**
+     * Evaluates the full Lagrange interpolating polynomial P(x) = Σ y_i * L_i(x).
+     */
+    function evalLagrange(pts, x) {
+      let sum = 0.0;
+      for (let i = 0; i < pts.length; i++) {
+        sum += pts[i].y * evalBasis(pts, i, x);
+      }
+      return sum;
+    }
+
+    /**
+     * Generates a compact symbolic formula string for L_i(x) or y_i * L_i(x).
+     */
+    function buildTermFormula(pts, i, mode) {
+      const xi = pts[i].x;
+      const numParts = [];
+      const denParts = [];
+      for (let j = 0; j < pts.length; j++) {
+        if (j === i) continue;
+        numParts.push(`(x−${pts[j].x})`);
+        denParts.push(`(${xi}−${pts[j].x})`);
+      }
+      const basisStr = pts.length > 1
+        ? `${numParts.join('·')} / [${denParts.join('·')}]`
+        : '1';
+      if (mode === 'weighted') {
+        return `${formatCompactPop(pts[i].y)} · ${basisStr}`;
+      }
+      return `L${subscript(i)}(x) = ${basisStr}`;
+    }
+
+    // =========================================================================
+    // FORMATTING HELPERS
+    // =========================================================================
+
+    function subscript(n) {
+      const map = '₀₁₂₃₄₅₆₇₈₉';
+      return String(n).split('').map(c => map[c] || c).join('');
+    }
+
+    function formatFullInt(val) {
+      if (!Number.isFinite(val)) return '—';
+      return Math.round(val).toLocaleString('en-US');
+    }
+
+    function formatCompactPop(val) {
+      if (!Number.isFinite(val)) return '—';
+      const abs = Math.abs(val);
+      const sign = val < 0 ? '−' : '';
+      if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)}B`;
+      if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1)}M`;
+      if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(1)}K`;
+      return `${sign}${Math.round(abs)}`;
+    }
+
+    function formatYear(val) {
+      return Number.isInteger(val) ? String(val) : val.toFixed(1);
+    }
+
+    function getCSSVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    // =========================================================================
+    // AXIS AUTO-FIT & BOUNDS
+    // =========================================================================
+
+    function computeAutoAxes() {
+      const pts = state.points;
+      if (pts.length === 0) return;
+
+      let xMin = Math.min(...pts.map(p => p.x));
+      let xMax = Math.max(...pts.map(p => p.x));
+      const xSpan = Math.max(xMax - xMin, 10);
+      const xPad = Math.max(2, Math.round(xSpan * 0.1));
+      xMin = Math.floor(xMin - xPad);
+      xMax = Math.ceil(xMax + xPad);
+
+      // Sample curve to include any overshoot in Y bounds
+      let yMin = Math.min(...pts.map(p => p.y));
+      let yMax = Math.max(...pts.map(p => p.y));
+      if (!state.hasDuplicates && pts.length >= 2) {
+        const samples = 60;
+        for (let s = 0; s <= samples; s++) {
+          const x = xMin + (s / samples) * (xMax - xMin);
+          const y = evalLagrange(pts, x);
+          if (Number.isFinite(y)) {
+            if (y < yMin) yMin = y;
+            if (y > yMax) yMax = y;
+          }
+        }
+      }
+
+      const ySpan = Math.max(yMax - yMin, 1e6);
+      const yPad = ySpan * 0.14;
+      state.axis.xMin = xMin;
+      state.axis.xMax = xMax;
+      state.axis.yMin = Math.floor((yMin - yPad) / 1e6) * 1e6;
+      state.axis.yMax = Math.ceil((yMax + yPad) / 1e6) * 1e6;
+
+      syncAxisInputs();
+      syncSliderBounds();
+    }
+
+    function syncAxisInputs() {
+      dom.axisXMin.value = state.axis.xMin;
+      dom.axisXMax.value = state.axis.xMax;
+      dom.axisYMin.value = state.axis.yMin;
+      dom.axisYMax.value = state.axis.yMax;
+    }
+
+    function syncSliderBounds() {
+      dom.targetSlider.min = state.axis.xMin;
+      dom.targetSlider.max = state.axis.xMax;
+      dom.targetSlider.value = state.targetX;
+      dom.targetInput.value = state.targetX;
+      dom.sliderMinLabel.textContent = state.axis.xMin;
+      dom.sliderMaxLabel.textContent = state.axis.xMax;
+    }
+
+    // =========================================================================
+    // CANVAS DRAWING UTILITIES (HiDPI CRISP)
+    // =========================================================================
+
+    function setupHiDPICanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(10, Math.floor(rect.width));
+      const h = Math.max(10, Math.floor(rect.height));
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    function niceTicks(min, max, count) {
+      const span = max - min;
+      if (span <= 0 || !Number.isFinite(span)) return [min];
+      const rawStep = span / Math.max(1, count);
+      const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+      const norm = rawStep / mag;
+      let step;
+      if (norm < 1.5) step = 1 * mag;
+      else if (norm < 3) step = 2 * mag;
+      else if (norm < 7) step = 5 * mag;
+      else step = 10 * mag;
+
+      const start = Math.ceil(min / step) * step;
+      const ticks = [];
+      for (let v = start; v <= max + step * 1e-6; v += step) {
+        ticks.push(v);
+      }
+      return ticks;
+    }
+
+    // =========================================================================
+    // RENDER PRIMARY COMBINED CHART P(x)
+    // =========================================================================
+
+    const mainPlotBox = { left: 64, right: 24, top: 82, bottom: 38 };
+
+    function renderMainChart() {
+      const { ctx, w, h } = setupHiDPICanvas(dom.mainCanvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = mainPlotBox;
+      const plotW = Math.max(10, w - pad.left - pad.right);
+      const plotH = Math.max(10, h - pad.top - pad.bottom);
+
+      const { xMin, xMax, yMin, yMax } = state.axis;
+      const toX = x => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const toY = y => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+
+      const gridColor = getCSSVar('--grid-line');
+      const axisColor = getCSSVar('--axis-line');
+      const textMuted = getCSSVar('--text-muted');
+      const textPrimary = getCSSVar('--text-primary');
+      const curveColor = getCSSVar('--curve-main');
+      const crosshairColor = getCSSVar('--crosshair');
+      const surfaceColor = getCSSVar('--bg-surface');
+
+      // Grid & Y-axis ticks
+      const yTicks = niceTicks(yMin, yMax, 5);
+      ctx.font = '500 11px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      for (const yv of yTicks) {
+        const py = toY(yv);
+        if (py < pad.top - 2 || py > pad.top + plotH + 2) continue;
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + plotW, py);
+        ctx.stroke();
+
+        ctx.fillStyle = textMuted;
+        ctx.fillText(formatCompactPop(yv), pad.left - 10, py);
+      }
+
+      // Grid & X-axis ticks
+      const xTicks = niceTicks(xMin, xMax, 6);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+
+      for (const xv of xTicks) {
+        const px = toX(xv);
+        if (px < pad.left - 2 || px > pad.left + plotW + 2) continue;
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = textMuted;
+        ctx.fillText(Math.round(xv), px, pad.top + plotH + 10);
+      }
+
+      // Axes border lines
+      ctx.strokeStyle = axisColor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top);
+      ctx.lineTo(pad.left, pad.top + plotH);
+      ctx.lineTo(pad.left + plotW, pad.top + plotH);
+      ctx.stroke();
+
+      if (state.hasDuplicates || state.points.length === 0) {
+        ctx.fillStyle = textMuted;
+        ctx.font = '600 14px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Fix duplicate or empty x-values to plot P(x)', pad.left + plotW / 2, pad.top + plotH / 2);
+        return;
+      }
+
+      // Clip to plot area for curves
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // Subtle area gradient under P(x)
+      const samples = 240;
+      const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+      grad.addColorStop(0, state.theme === 'dark' ? 'rgba(96,165,250,0.20)' : 'rgba(37,99,235,0.14)');
+      grad.addColorStop(1, 'rgba(37,99,235,0.0)');
+
+      ctx.beginPath();
+      let started = false;
+      for (let s = 0; s <= samples; s++) {
+        const xv = xMin + (s / samples) * (xMax - xMin);
+        const yv = evalLagrange(state.points, xv);
+        const px = toX(xv);
+        const py = toY(yv);
+        if (!started) {
+          ctx.moveTo(px, py);
+          started = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.lineTo(toX(xMax), pad.top + plotH);
+      ctx.lineTo(toX(xMin), pad.top + plotH);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Main smooth interpolated curve P(x)
+      ctx.beginPath();
+      started = false;
+      for (let s = 0; s <= samples; s++) {
+        const xv = xMin + (s / samples) * (xMax - xMin);
+        const yv = evalLagrange(state.points, xv);
+        const px = toX(xv);
+        const py = toY(yv);
+        if (!started) {
+          ctx.moveTo(px, py);
+          started = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.strokeStyle = curveColor;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Target Year Crosshairs & Marker
+      const targetY = evalLagrange(state.points, state.targetX);
+      const tx = toX(state.targetX);
+      const ty = toY(targetY);
+
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = crosshairColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tx, pad.top);
+      ctx.lineTo(tx, pad.top + plotH);
+      ctx.moveTo(pad.left, ty);
+      ctx.lineTo(pad.left + plotW, ty);
+      ctx.stroke();
+      ctx.restore();
+
+      // Hover Crosshair (subtle)
+      if (state.hover.active && Number.isFinite(state.hover.x)) {
+        const hx = toX(state.hover.x);
+        const hy = toY(state.hover.y);
+        ctx.save();
+        ctx.strokeStyle = textMuted;
+        ctx.globalAlpha = 0.45;
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hx, pad.top);
+        ctx.lineTo(hx, pad.top + plotH);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = curveColor;
+        ctx.fill();
+        ctx.strokeStyle = surfaceColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.restore(); // End clip
+
+      // Known Census Data Points (color-coded to match their Lagrange terms)
+      state.points.forEach((pt, idx) => {
+        const px = toX(pt.x);
+        const py = toY(pt.y);
+        if (px < pad.left - 4 || px > pad.left + plotW + 4 || py < pad.top - 4 || py > pad.top + plotH + 4) return;
+        const color = TERM_COLORS[idx % TERM_COLORS.length];
+
+        // Outer halo
+        ctx.beginPath();
+        ctx.arc(px, py, 7.5, 0, Math.PI * 2);
+        ctx.fillStyle = surfaceColor;
+        ctx.fill();
+
+        // Filled node
+        ctx.beginPath();
+        ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        // Crisp node label
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillStyle = textPrimary;
+        ctx.textAlign = idx === state.points.length - 1 ? 'right' : 'left';
+        ctx.textBaseline = 'bottom';
+        const offsetX = idx === state.points.length - 1 ? -10 : 10;
+        ctx.fillText(`${pt.x} (${formatCompactPop(pt.y)})`, px + offsetX, py - 8);
+      });
+
+      // Target Year Highlight Ring
+      if (tx >= pad.left && tx <= pad.left + plotW && ty >= pad.top && ty <= pad.top + plotH) {
+        ctx.beginPath();
+        ctx.arc(tx, ty, 11, 0, Math.PI * 2);
+        ctx.fillStyle = getCSSVar('--crosshair-soft');
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(tx, ty, 6, 0, Math.PI * 2);
+        ctx.fillStyle = crosshairColor;
+        ctx.fill();
+        ctx.strokeStyle = surfaceColor;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+    }
+
+    // =========================================================================
+    // RENDER INDIVIDUAL LAGRANGE TERM MINI-CHARTS
+    // =========================================================================
+
+    function rebuildTermCards() {
+      dom.termsGrid.innerHTML = '';
+      state.points.forEach((pt, idx) => {
+        const color = TERM_COLORS[idx % TERM_COLORS.length];
+        const card = document.createElement('div');
+        card.className = 'term-card';
+        card.innerHTML = `
+          <div class="term-card-top">
+            <div class="term-pill">
+              <span class="term-swatch" style="background:${color}"></span>
+              <span id="term-label-${idx}"></span>
+            </div>
+            <div class="term-eval" id="term-eval-${idx}">—</div>
+          </div>
+          <div class="term-canvas-box">
+            <canvas id="term-canvas-${idx}"></canvas>
+          </div>
+          <div class="term-formula" id="term-formula-${idx}"></div>
+        `;
+        dom.termsGrid.appendChild(card);
+      });
+    }
+
+    function renderTermCharts() {
+      const pts = state.points;
+      const mode = state.termMode;
+      const { xMin, xMax } = state.axis;
+      const gridColor = getCSSVar('--grid-line');
+      const textMuted = getCSSVar('--text-muted');
+      const crosshairColor = getCSSVar('--crosshair');
+      const surfaceColor = getCSSVar('--bg-surface');
+
+      pts.forEach((pt, i) => {
+        const labelEl = document.getElementById(`term-label-${i}`);
+        const evalEl = document.getElementById(`term-eval-${i}`);
+        const formulaEl = document.getElementById(`term-formula-${i}`);
+        const canvas = document.getElementById(`term-canvas-${i}`);
+        if (!canvas) return;
+
+        const color = TERM_COLORS[i % TERM_COLORS.length];
+        const sub = subscript(i);
+        labelEl.textContent = mode === 'basis'
+          ? `L${sub}(x) · Node ${pt.x}`
+          : `y${sub}·L${sub}(x) · Node ${pt.x}`;
+
+        formulaEl.textContent = buildTermFormula(pts, i, mode);
+
+        if (state.hasDuplicates) {
+          evalEl.textContent = 'Invalid';
+          return;
+        }
+
+        const basisAtTarget = evalBasis(pts, i, state.targetX);
+        const valAtTarget = mode === 'basis' ? basisAtTarget : pt.y * basisAtTarget;
+        evalEl.textContent = mode === 'basis'
+          ? `${valAtTarget >= 0 ? '+' : ''}${valAtTarget.toFixed(4)}`
+          : `${valAtTarget >= 0 ? '+' : ''}${formatFullInt(valAtTarget)}`;
+
+        const { ctx, w, h } = setupHiDPICanvas(canvas);
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { left: 38, right: 10, top: 8, bottom: 8 };
+        const plotW = Math.max(10, w - pad.left - pad.right);
+        const plotH = Math.max(10, h - pad.top - pad.bottom);
+
+        // Compute Y range for this mini-chart
+        const samples = 100;
+        let yMin = mode === 'basis' ? -0.35 : 0;
+        let yMax = mode === 'basis' ? 1.25 : 0;
+        const vals = [];
+        for (let s = 0; s <= samples; s++) {
+          const xv = xMin + (s / samples) * (xMax - xMin);
+          const bv = evalBasis(pts, i, xv);
+          const yv = mode === 'basis' ? bv : pt.y * bv;
+          vals.push({ x: xv, y: yv });
+          if (yv < yMin) yMin = yv;
+          if (yv > yMax) yMax = yv;
+        }
+        const ySpan = Math.max(yMax - yMin, mode === 'basis' ? 1.5 : 1e6);
+        yMin -= ySpan * 0.12;
+        yMax += ySpan * 0.12;
+
+        const toX = x => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+        const toY = y => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+
+        // Reference line y = 0
+        const y0 = toY(0);
+        if (y0 >= pad.top && y0 <= pad.top + plotH) {
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = gridColor;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, y0);
+          ctx.lineTo(pad.left + plotW, y0);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.fillStyle = textMuted;
+          ctx.font = '500 9.5px JetBrains Mono, monospace';
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('0', pad.left - 5, y0);
+        }
+
+        // Reference line y = 1 (Basis mode only)
+        if (mode === 'basis') {
+          const y1 = toY(1);
+          if (y1 >= pad.top && y1 <= pad.top + plotH) {
+            ctx.save();
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.35;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(pad.left, y1);
+            ctx.lineTo(pad.left + plotW, y1);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = color;
+            ctx.font = '600 9.5px JetBrains Mono, monospace';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('1', pad.left - 5, y1);
+          }
+        } else {
+          // Weighted mode peak label
+          const yPeak = toY(pt.y);
+          if (yPeak >= pad.top && yPeak <= pad.top + plotH) {
+            ctx.fillStyle = textMuted;
+            ctx.font = '500 9px JetBrains Mono, monospace';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(formatCompactPop(pt.y), pad.left - 4, yPeak);
+          }
+        }
+
+        // Curve
+        ctx.beginPath();
+        vals.forEach((v, idx) => {
+          const px = toX(v.x);
+          const py = toY(v.y);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Target Year Vertical Marker
+        const tx = toX(state.targetX);
+        const ty = toY(valAtTarget);
+        if (tx >= pad.left && tx <= pad.left + plotW) {
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = crosshairColor;
+          ctx.globalAlpha = 0.7;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(tx, pad.top);
+          ctx.lineTo(tx, pad.top + plotH);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Highlight nodes: active node at 1 (or y_i), other nodes at 0
+        pts.forEach((node, j) => {
+          const nx = toX(node.x);
+          const ny = toY(j === i ? (mode === 'basis' ? 1 : pt.y) : 0);
+          ctx.beginPath();
+          ctx.arc(nx, ny, j === i ? 4 : 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = j === i ? color : surfaceColor;
+          ctx.fill();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        });
+
+        // Target point dot
+        if (tx >= pad.left && tx <= pad.left + plotW && ty >= pad.top && ty <= pad.top + plotH) {
+          ctx.beginPath();
+          ctx.arc(tx, ty, 3.8, 0, Math.PI * 2);
+          ctx.fillStyle = crosshairColor;
+          ctx.fill();
+          ctx.strokeStyle = surfaceColor;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      });
+    }
+
+    // =========================================================================
+    // UPDATE PREDICTION BADGE & FULL RENDER PIPELINE
+    // =========================================================================
+
+    function updateBadge() {
+      const xStr = formatYear(state.targetX);
+      dom.badgeTitle.textContent = `Predicted Population · Year ${xStr}`;
+      if (state.hasDuplicates || state.points.length === 0) {
+        dom.badgeValue.textContent = 'Invalid Data';
+        dom.badgeSub.textContent = 'Ensure all years (xᵢ) are unique';
+        return;
+      }
+      const pred = evalLagrange(state.points, state.targetX);
+      const deg = Math.max(0, state.points.length - 1);
+      dom.badgeValue.textContent = formatFullInt(pred);
+      dom.badgeSub.textContent = `P(${xStr}) = Σ yᵢ·Lᵢ(${xStr}) · Degree ${deg}`;
+    }
+
+    function renderAll() {
+      updateBadge();
+      renderMainChart();
+      renderTermCharts();
+    }
+
+    // =========================================================================
+    // DATA TABLE EDITOR (INSIDE DRAWER)
+    // =========================================================================
+
+    function renderDataTable() {
+      const dupes = checkDuplicates(state.points);
+      state.hasDuplicates = dupes.size > 0;
+      dom.validationBanner.classList.toggle('visible', state.hasDuplicates);
+
+      dom.dataTbody.innerHTML = '';
+      state.points.forEach((pt, idx) => {
+        const isDupe = dupes.has(Number(pt.x).toFixed(6));
+        const tr = document.createElement('tr');
+        if (isDupe) tr.className = 'duplicate-row';
+        tr.innerHTML = `
+          <td>
+            <input type="number" class="text-input" data-idx="${idx}" data-field="x" value="${pt.x}" step="1" />
+          </td>
+          <td>
+            <input type="number" class="text-input" data-idx="${idx}" data-field="y" value="${pt.y}" step="1000" />
+          </td>
+          <td>
+            <button class="del-row-btn" data-del="${idx}" title="Delete point">×</button>
+          </td>
+        `;
+        dom.dataTbody.appendChild(tr);
+      });
+
+      // Attach listeners
+      dom.dataTbody.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('input', e => {
+          const i = Number(e.target.dataset.idx);
+          const field = e.target.dataset.field;
+          const val = parseFloat(e.target.value);
+          if (Number.isFinite(val)) {
+            state.points[i][field] = val;
+            const dupesNow = checkDuplicates(state.points);
+            state.hasDuplicates = dupesNow.size > 0;
+            dom.validationBanner.classList.toggle('visible', state.hasDuplicates);
+            if (state.axis.auto && !state.hasDuplicates) computeAutoAxes();
+            renderAll();
+          }
+        });
+      });
+
+      dom.dataTbody.querySelectorAll('.del-row-btn').forEach(btn => {
+        btn.addEventListener('click', e => {
+          const i = Number(e.target.dataset.del);
+          if (state.points.length <= 2) return; // Keep at least 2 points
+          state.points.splice(i, 1);
+          onDatasetChanged();
+        });
+      });
+    }
+
+    function onDatasetChanged() {
+      renderDataTable();
+      rebuildTermCards();
+      if (state.axis.auto && !state.hasDuplicates) computeAutoAxes();
+      renderAll();
+    }
+
+    // =========================================================================
+    // THEME & STAGE PRESETS
+    // =========================================================================
+
+    function applyTheme(theme) {
+      state.theme = theme;
+      document.querySelectorAll('[data-theme-btn]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.themeBtn === theme);
+      });
+      dom.customColorWrap.style.display = theme === 'custom' ? 'flex' : 'none';
+
+      if (theme === 'custom') {
+        document.documentElement.removeAttribute('data-theme');
+        document.documentElement.style.setProperty('--bg-stage', state.customBg);
+      } else {
+        document.documentElement.style.removeProperty('--bg-stage');
+        if (theme === 'light') document.documentElement.removeAttribute('data-theme');
+        else document.documentElement.setAttribute('data-theme', theme);
+      }
+      renderAll();
+    }
+
+    function applyStagePreset(mode) {
+      state.stage.mode = mode;
+      document.querySelectorAll('[data-stage-btn]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.stageBtn === mode);
+      });
+      dom.customStageWrap.style.display = mode === 'custom' ? 'grid' : 'none';
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      if (mode === 'autofit') {
+        dom.stage.classList.remove('framed');
+        dom.stage.style.width = '100%';
+        dom.stage.style.height = '100%';
+      } else if (mode === '16:9' || mode === '4:3') {
+        dom.stage.classList.add('framed');
+        const ratio = mode === '16:9' ? 16 / 9 : 4 / 3;
+        let w = vw - 24;
+        let h = w / ratio;
+        if (h > vh - 24) {
+          h = vh - 24;
+          w = h * ratio;
+        }
+        dom.stage.style.width = `${Math.floor(w)}px`;
+        dom.stage.style.height = `${Math.floor(h)}px`;
+      } else if (mode === 'custom') {
+        dom.stage.classList.add('framed');
+        dom.stage.style.width = `${Math.min(vw, state.stage.width)}px`;
+        dom.stage.style.height = `${Math.min(vh, state.stage.height)}px`;
+      }
+
+      requestAnimationFrame(() => renderAll());
+    }
+
+    // =========================================================================
+    // INTERACTIVE EVENTS (SCRUBBER, HOVER, SPLITTER, DRAWER)
+    // =========================================================================
+
+    function setTargetX(val) {
+      if (!Number.isFinite(val)) return;
+      state.targetX = val;
+      dom.targetSlider.value = val;
+      dom.targetInput.value = val;
+      renderAll();
+    }
+
+    dom.targetSlider.addEventListener('input', e => setTargetX(parseFloat(e.target.value)));
+    dom.targetInput.addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v)) setTargetX(v);
+    });
+    dom.stepDown.addEventListener('click', () => setTargetX(Math.round((state.targetX - 1) * 10) / 10));
+    dom.stepUp.addEventListener('click', () => setTargetX(Math.round((state.targetX + 1) * 10) / 10));
+
+    // Basis vs Weighted toggle
+    dom.btnModeBasis.addEventListener('click', () => {
+      state.termMode = 'basis';
+      dom.btnModeBasis.classList.add('active');
+      dom.btnModeWeighted.classList.remove('active');
+      renderTermCharts();
+    });
+    dom.btnModeWeighted.addEventListener('click', () => {
+      state.termMode = 'weighted';
+      dom.btnModeWeighted.classList.add('active');
+      dom.btnModeBasis.classList.remove('active');
+      renderTermCharts();
+    });
+
+    // Primary Canvas Hover Tooltip
+    dom.mainCanvas.addEventListener('mousemove', e => {
+      if (state.hasDuplicates || state.points.length === 0) return;
+      const rect = dom.mainCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const pad = mainPlotBox;
+      const plotW = rect.width - pad.left - pad.right;
+      const plotH = rect.height - pad.top - pad.bottom;
+
+      if (mx < pad.left || mx > pad.left + plotW || my < pad.top || my > pad.top + plotH) {
+        state.hover.active = false;
+        dom.mainTooltip.classList.remove('visible');
+        renderMainChart();
+        return;
+      }
+
+      const xVal = state.axis.xMin + ((mx - pad.left) / plotW) * (state.axis.xMax - state.axis.xMin);
+      const yVal = evalLagrange(state.points, xVal);
+      state.hover = { active: true, x: xVal, y: yVal, px: mx, py: my };
+
+      dom.ttYear.textContent = `Year ${xVal.toFixed(1)}`;
+      dom.ttVal.textContent = formatFullInt(yVal);
+      dom.mainTooltip.style.left = `${Math.min(rect.width - 70, Math.max(70, mx))}px`;
+      dom.mainTooltip.style.top = `${Math.max(48, my)}px`;
+      dom.mainTooltip.classList.add('visible');
+      renderMainChart();
+    });
+
+    dom.mainCanvas.addEventListener('mouseleave', () => {
+      state.hover.active = false;
+      dom.mainTooltip.classList.remove('visible');
+      renderMainChart();
+    });
+
+    // Drag-to-Resize Splitter (Mouse + Touch)
+    let isDraggingSplitter = false;
+    function onSplitterMove(clientX) {
+      if (!isDraggingSplitter) return;
+      const rect = dom.workspace.getBoundingClientRect();
+      const ratio = (clientX - rect.left) / rect.width;
+      state.splitRatio = Math.min(0.76, Math.max(0.38, ratio));
+      dom.mainPanel.style.flex = `0 0 ${(state.splitRatio * 100).toFixed(2)}%`;
+      renderAll();
+    }
+
+    dom.splitter.addEventListener('mousedown', () => {
+      isDraggingSplitter = true;
+      dom.splitter.classList.add('dragging');
+    });
+    window.addEventListener('mousemove', e => onSplitterMove(e.clientX));
+    window.addEventListener('mouseup', () => {
+      if (isDraggingSplitter) {
+        isDraggingSplitter = false;
+        dom.splitter.classList.remove('dragging');
+      }
+    });
+    dom.splitter.addEventListener('touchstart', () => {
+      isDraggingSplitter = true;
+      dom.splitter.classList.add('dragging');
+    }, { passive: true });
+    window.addEventListener('touchmove', e => {
+      if (isDraggingSplitter && e.touches[0]) onSplitterMove(e.touches[0].clientX);
+    }, { passive: true });
+    window.addEventListener('touchend', () => {
+      isDraggingSplitter = false;
+      dom.splitter.classList.remove('dragging');
+    });
+
+    // Collapsible Drawer Controls
+    function setDrawerOpen(open) {
+      dom.drawer.classList.toggle('open', open);
+      dom.drawerBackdrop.classList.toggle('open', open);
+    }
+    dom.drawerToggle.addEventListener('click', () => setDrawerOpen(true));
+    dom.drawerClose.addEventListener('click', () => setDrawerOpen(false));
+    dom.drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
+
+    // Theme Buttons
+    document.querySelectorAll('[data-theme-btn]').forEach(btn => {
+      btn.addEventListener('click', () => applyTheme(btn.dataset.themeBtn));
+    });
+    dom.customBgPicker.addEventListener('input', e => {
+      state.customBg = e.target.value;
+      dom.customBgHex.value = e.target.value;
+      applyTheme('custom');
+    });
+    dom.customBgHex.addEventListener('input', e => {
+      const hex = e.target.value.trim();
+      if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+        state.customBg = hex;
+        dom.customBgPicker.value = hex;
+        applyTheme('custom');
+      }
+    });
+
+    // Dataset Add & Reset
+    dom.btnAddPoint.addEventListener('click', () => {
+      const maxYear = state.points.length ? Math.max(...state.points.map(p => p.x)) : 2020;
+      const lastPop = state.points.length ? state.points[state.points.length - 1].y : 165000000;
+      state.points.push({ x: maxYear + 5, y: Math.round(lastPop * 1.05) });
+      onDatasetChanged();
+    });
+
+    dom.btnResetData.addEventListener('click', () => {
+      state.points = DEFAULT_CENSUS_DATA.map(p => ({ ...p }));
+      state.targetX = 2001;
+      state.axis.auto = true;
+      onDatasetChanged();
+    });
+
+    // Axis Controls
+    [dom.axisXMin, dom.axisXMax, dom.axisYMin, dom.axisYMax].forEach(inp => {
+      inp.addEventListener('change', () => {
+        const xMin = parseFloat(dom.axisXMin.value);
+        const xMax = parseFloat(dom.axisXMax.value);
+        const yMin = parseFloat(dom.axisYMin.value);
+        const yMax = parseFloat(dom.axisYMax.value);
+        if (xMax > xMin && yMax > yMin) {
+          state.axis = { auto: false, xMin, xMax, yMin, yMax };
+          syncSliderBounds();
+          renderAll();
+        }
+      });
+    });
+
+    dom.btnAutofitAxes.addEventListener('click', () => {
+      state.axis.auto = true;
+      computeAutoAxes();
+      renderAll();
+    });
+
+    // Stage Presets
+    document.querySelectorAll('[data-stage-btn]').forEach(btn => {
+      btn.addEventListener('click', () => applyStagePreset(btn.dataset.stageBtn));
+    });
+    [dom.stageW, dom.stageH].forEach(inp => {
+      inp.addEventListener('change', () => {
+        state.stage.width = Math.max(480, parseInt(dom.stageW.value, 10) || 1280);
+        state.stage.height = Math.max(360, parseInt(dom.stageH.value, 10) || 720);
+        applyStagePreset('custom');
+      });
+    });
+
+    // Responsive Resize Observer
+    window.addEventListener('resize', () => {
+      if (state.stage.mode !== 'autofit') applyStagePreset(state.stage.mode);
+      else renderAll();
+    });
+
+    // =========================================================================
+    // INITIALIZE APPLICATION
+    // =========================================================================
+    function init() {
+      renderDataTable();
+      rebuildTermCards();
+      computeAutoAxes();
+      renderAll();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
